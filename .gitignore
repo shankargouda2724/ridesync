@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env
+.env.local
+.env.*.local
+frontend/.env
+backend/.env
+docs/.env.local
+backend/.pgdata/
+.vercel/
+test-results/
+playwright-report/
+*.tsbuildinfo
+backend/prisma/seed.js
+backend/prisma/seed.js.map

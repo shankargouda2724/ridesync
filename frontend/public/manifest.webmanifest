@@ -1,0 +1,17 @@
+{
+  "name": "RideSync — One Search. Every Ride. Best Price.",
+  "short_name": "RideSync",
+  "description": "Compare rides across Uber, Ola, Rapido, and Namma Yatri in one search.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F8FAFC",
+  "theme_color": "#2563EB",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

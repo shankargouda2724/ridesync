@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: ridesync
+    env: node
+    plan: free
+    buildCommand: npm install && npm --prefix backend install && npm --prefix frontend install && npm run db:generate && npm run build
+    startCommand: npm --prefix backend start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_MODE
+        value: DEMO
+      - key: USE_EMBEDDED_POSTGRES
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true

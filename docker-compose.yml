@@ -1,0 +1,55 @@
+version: '3.9'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ridesync-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ridesync_password
+      POSTGRES_DB: ridesync
+    ports:
+      - "5432:5432"
+    volumes:
+      - ridesync_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ridesync"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ridesync-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      APP_MODE: DEMO
+      USE_EMBEDDED_POSTGRES: "false"
+      DATABASE_URL: postgresql://postgres:ridesync_password@postgres:5432/ridesync?schema=public
+      FRONTEND_URL: http://localhost:5173
+      JWT_ACCESS_SECRET: change_me_access_secret_in_production_32chars
+      JWT_REFRESH_SECRET: change_me_refresh_secret_in_production_32chars
+    ports:
+      - "5000:5000"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ridesync-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "5173:80"
+
+volumes:
+  ridesync_pgdata:

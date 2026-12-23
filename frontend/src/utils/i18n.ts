@@ -1,0 +1,62 @@
+export type Lang = 'en' | 'hi' | 'kn';
+
+const dict: Record<Lang, Record<string, string>> = {
+  en: {
+    tagline: 'One Search. Every Ride. Best Price.',
+    home: 'Home',
+    bookRide: 'Book a Ride',
+    myTrips: 'My Trips',
+    offers: 'Offers',
+    becomeDriver: 'Become a Driver',
+    support: 'Help & Support',
+    login: 'Login / Sign Up',
+    compareRides: 'Compare Rides',
+    pickupPlaceholder: 'Enter pickup location in Bengaluru...',
+    dropPlaceholder: 'Where are you going?',
+    useCurrentLocation: 'Use Current Location',
+    rideNow: 'Ride Now',
+    scheduleRide: 'Schedule Ride',
+    addStop: 'Add Stop',
+    demoBanner: 'RideSync Demo Mode: Simulated fares, ETAs & demo drivers are clearly labelled.',
+  },
+  hi: {
+    tagline: 'एक खोज। हर राइड। सबसे अच्छी कीमत।',
+    home: 'होम',
+    bookRide: 'राइड बुक करें',
+    myTrips: 'मेरी यात्राएं',
+    offers: 'ऑफ़र',
+    becomeDriver: 'ड्राइवर बनें',
+    support: 'सहायता और समर्थन',
+    login: 'लॉगिन / साइन अप',
+    compareRides: 'किराया तुलना करें',
+    pickupPlaceholder: 'पिकअप स्थान दर्ज करें...',
+    dropPlaceholder: 'आप कहाँ जा रहे हैं?',
+    useCurrentLocation: 'वर्तमान स्थान उपयोग करें',
+    rideNow: 'अभी राइड करें',
+    scheduleRide: 'राइड शेड्यूल करें',
+    addStop: 'स्टॉप जोड़ें',
+    demoBanner: 'RideSync डेमो मोड: अनुमानित किराया और डेमो ड्राइवर स्पष्ट रूप से चिह्नित हैं।',
+  },
+  kn: {
+    tagline: 'ಒಂದು ಹುಡುಕಾಟ. ಪ್ರತಿ ಸವಾರಿ. ಉತ್ತಮ ಬೆಲೆ.',
+    home: 'ಮುಖಪುಟ',
+    bookRide: 'ಸವಾರಿ ಬುಕ್ ಮಾಡಿ',
+    myTrips: 'ನನ್ನ ಪ್ರಯಾಣಗಳು',
+    offers: 'ಆಫರ್‌ಗಳು',
+    becomeDriver: 'ಚಾಲಕರಾಗಿ',
+    support: 'ಸಹಾಯ ಮತ್ತು ಬೆಂಬಲ',
+    login: 'ಲಾಗಿನ್ / ಸೈನ್ ಅಪ್',
+    compareRides: 'ದರ ಹೋಲಿಸಿ',
+    pickupPlaceholder: 'ಪಿಕಪ್ ಸ್ಥಳವನ್ನು ನಮೂದಿಸಿ...',
+    dropPlaceholder: 'ನೀವು ಎಲ್ಲಿಗೆ ಹೋಗುತ್ತಿದ್ದೀರಿ?',
+    useCurrentLocation: 'ಪ್ರಸ್ತುತ ಸ್ಥಳ ಬಳಸಿ',
+    rideNow: 'ಈಗ ಸವಾರಿ ಮಾಡಿ',
+    scheduleRide: 'ಸವಾರಿ ನಿಗದಿಪಡಿಸಿ',
+    addStop: 'ನಿಲುಗಡೆ ಸೇರಿಸಿ',
+    demoBanner: 'RideSync ಡೆಮೊ ಮೋಡ್: ಅಂದಾಜು ದರಗಳು ಮತ್ತು ಡೆಮೊ ಚಾಲಕರನ್ನು ಸ್ಪಷ್ಟವಾಗಿ ಗುರುತಿಸಲಾಗಿದೆ.',
+  },
+};
+
+export function t(lang: Lang, key: string): string {
+  return dict[lang]?.[key] ?? dict.en[key] ?? key;
+}
