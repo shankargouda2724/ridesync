@@ -507,7 +507,9 @@ export async function exchangeSupabaseSession(req: Request, res: Response): Prom
     return;
   }
 
-  const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_PUBLISHABLE_KEY);
+  const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_PUBLISHABLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
   const { data, error } = await supabase.auth.getUser(accessToken);
   if (error || !data.user) {
     res.status(401).json({ error: error?.message || 'Invalid Supabase session token' });

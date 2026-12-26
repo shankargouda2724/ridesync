@@ -25,7 +25,9 @@ interface AuthState {
   logout: () => Promise<void>;
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+let inflightSupabaseExchange: { token: string; promise: Promise<User> } | null = null;
+
+export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   loading: false,
   initialized: false,
@@ -42,17 +44,36 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   fetchMe: async () => {
     const token = localStorage.getItem('ridesync_access_token');
-    if (!token) {
-      set({ user: null, initialized: true });
-      return;
+    if (token) {
+      set({ loading: true });
+      try {
+        const res = await api.get('/auth/me');
+        set({ user: res.data.user, loading: false, initialized: true });
+        return;
+      } catch (err: unknown) {
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        if (status === 401 || status === 403) {
+          localStorage.removeItem('ridesync_access_token');
+          localStorage.removeItem('ridesync_refresh_token');
+        }
+      }
     }
-    set({ loading: true });
-    try {
-      const res = await api.get('/auth/me');
-      set({ user: res.data.user, loading: false, initialized: true });
-    } catch {
-      set({ user: null, loading: false, initialized: true });
+
+    if (supabase) {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const sbToken = data.session?.access_token;
+        if (sbToken) {
+          await get().exchangeSupabaseToken(sbToken);
+          set({ loading: false });
+          return;
+        }
+      } catch {
+        // OAuth callback error handling is surfaced on AuthPage
+      }
     }
+
+    set({ user: null, loading: false, initialized: true });
   },
 
   login: async (email, password) => {
@@ -101,22 +122,41 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   exchangeSupabaseToken: async (accessToken, name) => {
-    const res = await api.post('/auth/supabase-session', { accessToken, name });
-    localStorage.setItem('ridesync_access_token', res.data.accessToken);
-    if (res.data.refreshToken) {
-      localStorage.setItem('ridesync_refresh_token', res.data.refreshToken);
+    if (inflightSupabaseExchange && inflightSupabaseExchange.token === accessToken) {
+      return inflightSupabaseExchange.promise;
     }
-    set({ user: res.data.user, initialized: true });
-    return res.data.user;
+    const promise = api
+      .post('/auth/supabase-session', { accessToken, name })
+      .then((res) => {
+        localStorage.setItem('ridesync_access_token', res.data.accessToken);
+        if (res.data.refreshToken) {
+          localStorage.setItem('ridesync_refresh_token', res.data.refreshToken);
+        }
+        set({ user: res.data.user, initialized: true });
+        return res.data.user as User;
+      })
+      .finally(() => {
+        if (inflightSupabaseExchange?.token === accessToken) {
+          inflightSupabaseExchange = null;
+        }
+      });
+
+    inflightSupabaseExchange = { token: accessToken, promise };
+    return promise;
   },
 
   logout: async () => {
     try {
       await api.post('/auth/logout');
+    } catch {
+      // ignore backend logout failure on expired session
+    }
+    try {
       await supabase?.auth.signOut();
     } catch {
-      // ignore
+      // ignore supabase signout failure
     }
+    sessionStorage.removeItem('ridesync_oauth_pending');
     localStorage.removeItem('ridesync_access_token');
     localStorage.removeItem('ridesync_refresh_token');
     set({ user: null });

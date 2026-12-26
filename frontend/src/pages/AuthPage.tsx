@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Car, Mail, Phone, Shield, UserCheck, X } from 'lucide-react';
 import { isLiveMode, isSupabaseConfigured, supabase } from '../lib/supabase';
@@ -16,6 +16,7 @@ function formatIndianE164(raw: string): string {
 export function AuthPage() {
   const navigate = useNavigate();
   const {
+    user,
     login,
     register,
     sendPhoneLoginOtp,
@@ -49,23 +50,126 @@ export function AuthPage() {
   const [newPassword, setNewPassword] = useState('');
   const [demoResetPreview, setDemoResetPreview] = useState('');
   const [busy, setBusy] = useState(false);
+  const exchangedTokenRef = useRef<string | null>(null);
 
-  // Handle Google OAuth redirect callback from Supabase
+  // Redirect automatically if fetchMe() completed an active session while on /auth callback
   useEffect(() => {
+    if (!user) return;
+    const isPending =
+      sessionStorage.getItem('ridesync_oauth_pending') === '1' ||
+      window.location.search.includes('code=') ||
+      window.location.hash.includes('access_token=');
+    if (isPending) {
+      sessionStorage.removeItem('ridesync_oauth_pending');
+      window.history.replaceState({}, '', '/auth');
+      navigate('/compare', { replace: true });
+    }
+  }, [user, navigate]);
+
+  // Handle Google OAuth PKCE & implicit redirect callbacks from Supabase
+  useEffect(() => {
+    const searchParams = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const oauthError =
+      searchParams.get('error_description') ||
+      hashParams.get('error_description') ||
+      searchParams.get('error') ||
+      hashParams.get('error');
+
+    if (oauthError) {
+      sessionStorage.removeItem('ridesync_oauth_pending');
+      window.history.replaceState({}, '', '/auth');
+      addToast({ type: 'error', title: 'Google Sign-In Failed', message: oauthError });
+      return;
+    }
+
     if (!supabase) return;
-    supabase.auth.getSession().then(async ({ data }) => {
-      const token = data.session?.access_token;
-      if (token && !localStorage.getItem('ridesync_access_token')) {
-        try {
-          const user = await exchangeSupabaseToken(token);
-          addToast({ type: 'success', title: `Signed in as ${user.name}` });
-          navigate('/compare');
-        } catch {
-          // ignore stale token
+
+    const isOAuthCallback =
+      searchParams.has('code') ||
+      hashParams.has('access_token') ||
+      sessionStorage.getItem('ridesync_oauth_pending') === '1';
+
+    if (isOAuthCallback) {
+      setBusy(true);
+    }
+
+    let cancelled = false;
+    let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const completeSupabaseLogin = async (accessToken: string) => {
+      if (exchangedTokenRef.current === accessToken || cancelled) return;
+      exchangedTokenRef.current = accessToken;
+      setBusy(true);
+      try {
+        const user = await exchangeSupabaseToken(accessToken);
+        if (cancelled) return;
+        sessionStorage.removeItem('ridesync_oauth_pending');
+        if (window.location.search || window.location.hash) {
+          window.history.replaceState({}, '', '/auth');
         }
+        addToast({ type: 'success', title: `Signed in as ${user.name}` });
+        navigate('/compare', { replace: true });
+      } catch (err: unknown) {
+        if (cancelled) return;
+        exchangedTokenRef.current = null;
+        sessionStorage.removeItem('ridesync_oauth_pending');
+        const msg =
+          (err as { response?: { data?: { error?: string } }; message?: string })?.response?.data
+            ?.error ||
+          (err as Error)?.message ||
+          'Could not complete Google Sign-In. Please try again.';
+        addToast({ type: 'error', title: 'Google Sign-In Error', message: msg });
+        setBusy(false);
+      }
+    };
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      const token = session?.access_token;
+      if (!token) return;
+      if (isOAuthCallback || !localStorage.getItem('ridesync_access_token')) {
+        void completeSupabaseLogin(token);
       }
     });
-  }, []);
+
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (cancelled) return;
+      if (error && isOAuthCallback) {
+        sessionStorage.removeItem('ridesync_oauth_pending');
+        addToast({ type: 'error', title: 'Google Sign-In Error', message: error.message });
+        setBusy(false);
+        return;
+      }
+      const token = data.session?.access_token;
+      if (token && (isOAuthCallback || !localStorage.getItem('ridesync_access_token'))) {
+        void completeSupabaseLogin(token);
+      } else if (isOAuthCallback) {
+        // Wait briefly for PKCE code exchange onAuthStateChange event before clearing busy
+        fallbackTimer = setTimeout(async () => {
+          if (cancelled || exchangedTokenRef.current) return;
+          const retry = await supabase?.auth.getSession();
+          const retryToken = retry?.data.session?.access_token;
+          if (retryToken) {
+            void completeSupabaseLogin(retryToken);
+          } else {
+            sessionStorage.removeItem('ridesync_oauth_pending');
+            setBusy(false);
+            addToast({
+              type: 'error',
+              title: 'Google Sign-In Timed Out',
+              message: 'Please click Continue with Google again.',
+            });
+          }
+        }, 5000);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+      authListener.subscription.unsubscribe();
+    };
+  }, [addToast, exchangeSupabaseToken, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -144,6 +248,9 @@ export function AuthPage() {
   const handleGoogleOAuth = async () => {
     if (isSupabaseConfigured && supabase) {
       setBusy(true);
+      localStorage.removeItem('ridesync_access_token');
+      localStorage.removeItem('ridesync_refresh_token');
+      sessionStorage.setItem('ridesync_oauth_pending', '1');
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
@@ -151,6 +258,7 @@ export function AuthPage() {
         },
       });
       if (error) {
+        sessionStorage.removeItem('ridesync_oauth_pending');
         setBusy(false);
         addToast({
           type: 'error',

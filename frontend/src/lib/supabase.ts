@@ -7,4 +7,12 @@ export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseKey);
 export const isLiveMode = import.meta.env.VITE_APP_MODE === 'LIVE';
 
 export const supabase: SupabaseClient | null =
-  supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
+  supabaseUrl && supabaseKey
+    ? createClient(supabaseUrl, supabaseKey, {
+        auth: {
+          detectSessionInUrl: true,
+          persistSession: true,
+          autoRefreshToken: true,
+        },
+      })
+    : null;
